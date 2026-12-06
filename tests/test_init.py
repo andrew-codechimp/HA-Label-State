@@ -1,8 +1,10 @@
 """Tests for Label State setup, options reload, and cleanup."""
 
+from unittest.mock import patch
+
 import pytest
 from custom_components.label_state.const import CONF_LABEL, CONF_STATE_TO
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -53,16 +55,31 @@ async def test_unload(
     assert hass.states.get(ENTITY_ID) == previous
 
 
+@pytest.mark.parametrize(
+    ("state_to", "expected_state", "reload_count"),
+    [
+        pytest.param("off", "on", 1, id="changed"),
+        pytest.param("on", "off", 0, id="unchanged"),
+    ],
+)
 async def test_options_reload(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    state_to: str,
+    expected_state: str,
+    reload_count: int,
 ) -> None:
-    """Test saving options reloads the helper and applies the new matching state."""
+    """Test that saving changed options reloads the helper exactly once."""
     await setup_integration(hass, mock_config_entry)
     assert hass.states.get(ENTITY_ID).state == "off"
     result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
-    await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_LABEL: "test", CONF_STATE_TO: "off"}
-    )
-    await hass.async_block_till_done()
+    with patch.object(
+        hass.config_entries, "async_reload", wraps=hass.config_entries.async_reload
+    ) as reload_entry:
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_LABEL: "test", CONF_STATE_TO: state_to}
+        )
+        await hass.async_block_till_done()
+    assert reload_entry.await_count == reload_count
     assert mock_config_entry.state is ConfigEntryState.LOADED
-    assert hass.states.get(ENTITY_ID).state == "on"
+    assert hass.states.get(ENTITY_ID).state == expected_state

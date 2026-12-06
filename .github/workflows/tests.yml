@@ -8,7 +8,6 @@ on:
       - custom_components/label_state/**
       - tests/**
       - pyproject.toml
-      - pytest.ini
       - uv.lock
       - .python-version
       - .github/workflows/tests.yml
@@ -19,7 +18,6 @@ on:
       - custom_components/label_state/**
       - tests/**
       - pyproject.toml
-      - pytest.ini
       - uv.lock
       - .python-version
       - .github/workflows/tests.yml

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Coroutine, Mapping
 from typing import Any, cast
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.helpers import selector
 from homeassistant.helpers.schema_config_entry_flow import (
@@ -37,15 +37,15 @@ STATE_TO_OPTIONS = [STATE_TO_UNAVAILABLE, STATE_TO_UNKNOWN, STATE_ON, STATE_OFF]
 STATE_NOT_OPTIONS = [STATE_ON, STATE_OFF]
 
 
-OPTIONS_SCHEMA_NUMERIC_STATE = vol.Schema(
+OPTIONS_SCHEMA_NUMERIC_STATE = probatio.Schema(
     {
-        vol.Required(CONF_LABEL): selector.LabelSelector(),
-        vol.Optional(CONF_STATE_LOWER_LIMIT): selector.NumberSelector(
+        probatio.Required(CONF_LABEL): selector.LabelSelector(),
+        probatio.Optional(CONF_STATE_LOWER_LIMIT): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 mode=selector.NumberSelectorMode.BOX,
             ),
         ),
-        vol.Optional(CONF_STATE_UPPER_LIMIT): selector.NumberSelector(
+        probatio.Optional(CONF_STATE_UPPER_LIMIT): selector.NumberSelector(
             selector.NumberSelectorConfig(
                 mode=selector.NumberSelectorMode.BOX,
             ),
@@ -53,10 +53,10 @@ OPTIONS_SCHEMA_NUMERIC_STATE = vol.Schema(
     }
 )
 
-OPTIONS_SCHEMA_STATE = vol.Schema(
+OPTIONS_SCHEMA_STATE = probatio.Schema(
     {
-        vol.Required(CONF_LABEL): selector.LabelSelector(),
-        vol.Required(CONF_STATE_TO): selector.SelectSelector(
+        probatio.Required(CONF_LABEL): selector.LabelSelector(),
+        probatio.Required(CONF_STATE_TO): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=STATE_TO_OPTIONS,
                 translation_key="state_to",
@@ -66,10 +66,10 @@ OPTIONS_SCHEMA_STATE = vol.Schema(
     }
 )
 
-OPTIONS_SCHEMA_NOT_STATE = vol.Schema(
+OPTIONS_SCHEMA_NOT_STATE = probatio.Schema(
     {
-        vol.Required(CONF_LABEL): selector.LabelSelector(),
-        vol.Required(CONF_STATE_NOT): selector.SelectSelector(
+        probatio.Required(CONF_LABEL): selector.LabelSelector(),
+        probatio.Required(CONF_STATE_NOT): selector.SelectSelector(
             selector.SelectSelectorConfig(
                 options=STATE_NOT_OPTIONS,
                 translation_key="state_not",
@@ -79,9 +79,9 @@ OPTIONS_SCHEMA_NOT_STATE = vol.Schema(
     }
 )
 
-CONFIG_SCHEMA_NUMERIC_STATE = vol.Schema(
+CONFIG_SCHEMA_NUMERIC_STATE = probatio.Schema(
     {
-        vol.Required("name"): selector.TextSelector(
+        probatio.Required("name"): selector.TextSelector(
             selector.TextSelectorConfig(
                 type=selector.TextSelectorType.TEXT, autocomplete="off"
             ),
@@ -89,9 +89,9 @@ CONFIG_SCHEMA_NUMERIC_STATE = vol.Schema(
     }
 ).extend(OPTIONS_SCHEMA_NUMERIC_STATE.schema)
 
-CONFIG_SCHEMA_STATE = vol.Schema(
+CONFIG_SCHEMA_STATE = probatio.Schema(
     {
-        vol.Required("name"): selector.TextSelector(
+        probatio.Required("name"): selector.TextSelector(
             selector.TextSelectorConfig(
                 type=selector.TextSelectorType.TEXT, autocomplete="off"
             ),
@@ -99,9 +99,9 @@ CONFIG_SCHEMA_STATE = vol.Schema(
     }
 ).extend(OPTIONS_SCHEMA_STATE.schema)
 
-CONFIG_SCHEMA_NOT_STATE = vol.Schema(
+CONFIG_SCHEMA_NOT_STATE = probatio.Schema(
     {
-        vol.Required("name"): selector.TextSelector(
+        probatio.Required("name"): selector.TextSelector(
             selector.TextSelectorConfig(
                 type=selector.TextSelectorType.TEXT, autocomplete="off"
             ),
@@ -187,6 +187,7 @@ class ConfigFlowHandler(SchemaConfigFlowHandler, domain=DOMAIN):
 
     config_flow = CONFIG_FLOW
     options_flow = OPTIONS_FLOW
+    options_flow_reloads = True
 
     def async_config_entry_title(self, options: Mapping[str, Any]) -> str:
         """Return config entry title."""
