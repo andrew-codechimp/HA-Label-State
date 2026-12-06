@@ -3,7 +3,7 @@
 
 [![GitHub Activity][commits-shield]][commits]
 [![Downloads][download-latest-shield]]()
-[![Installs][marketplace-installs-shield]][hacs-install]
+[![Installs][marketplace-installs-shield]][marketplace-install]
 [![marketplace][marketplacebadge]][marketplace]
 [![License][license-shield]](LICENSE)
 
@@ -32,13 +32,11 @@ _If you want to show your support please_
 ![Helper Numeric](https://raw.githubusercontent.com/andrew-codechimp/ha-label-state/main/images/label_state_numeric.png "Helper Label Numeric State")
 
 <!-- ha-marketplace:exclude-start -->
-## Marketplace/HACS Installation
+## Installation
 
-[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=andrew-codechimp&repository=HA-Label-State&category=Integration)
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=andrew-codechimp&repository=HA-Label-State&category=Integration)
 
-Or search for Label State within Marketplace/HACS if My Home Assistant does not work for you
-
-Restart Home Assistant if using HACS
+Or search for Label State within Marketplace
 
 In the HA UI go to "Configuration" -> "Devices & services" -> "Helpers" click "+" and select "Label State"
 <!-- ha-marketplace:exclude-end -->
@@ -165,6 +163,5 @@ Create an [Issue](https://github.com/andrew-codechimp/HA-Label-State/issues/) re
 [download-latest-shield]: https://img.shields.io/github/downloads/andrew-codechimp/HA-Label-State/latest/total?style=for-the-badge
 [marketplace-installs-shield]: https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.label_state.total&style=for-the-badge&label=Marketplace%20installs
 [marketplace-install]: https://my.home-assistant.io/redirect/marketplace_repository/?owner=andrew-codechimp&repository=label_state&category=integration
-[hacs-install]: https://my.home-assistant.io/redirect/hacs_repository/?owner=andrew-codechimp&repository=HA-Label-State&category=Integration
 [marketplace]: https://home-assistant.io/integrations/marketplace
 [marketplacebadge]: https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?style=for-the-badge

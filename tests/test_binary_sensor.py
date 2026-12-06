@@ -17,9 +17,10 @@ from custom_components.label_state.const import (
     CONF_STATE_TO,
     CONF_STATE_TYPE,
     CONF_STATE_UPPER_LIMIT,
+    DOMAIN,
     StateTypes,
 )
-from pytest_homeassistant_custom_component.common import (
+from pytest_homeassistant.common import (
     MockConfigEntry,
     snapshot_platform,
 )
@@ -32,6 +33,8 @@ from homeassistant.helpers import (
     entity_registry as er,
     label_registry as lr,
 )
+from homeassistant.helpers.entity_platform import async_get_platforms
+from homeassistant.setup import async_setup_component
 
 from . import setup_integration
 from .const import ENTITY_ID, OTHER_ENTITY_ID, SOURCE_ENTITY_ID
@@ -49,6 +52,39 @@ async def test_entity(
     hass.states.async_set(SOURCE_ENTITY_ID, "on")
     await setup_integration(hass, mock_config_entry)
     await snapshot_platform(hass, entity_registry, snapshot, mock_config_entry.entry_id)
+
+
+async def test_entity_id_change(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    test_label: lr.LabelEntry,
+) -> None:
+    """Test that renaming the helper preserves its subscriptions and cleanup."""
+    hass.states.async_set(SOURCE_ENTITY_ID, "on")
+    await setup_integration(hass, mock_config_entry)
+    platform = async_get_platforms(hass, DOMAIN)[0]
+    on_remove = Mock()
+    platform.entities[ENTITY_ID].async_on_remove(on_remove)
+
+    new_entity_id = "binary_sensor.renamed_label_state"
+    entity_registry.async_update_entity(ENTITY_ID, new_entity_id=new_entity_id)
+    await hass.async_block_till_done()
+    on_remove.assert_not_called()
+    assert hass.states.get(ENTITY_ID) is None
+    assert hass.states.get(new_entity_id).attributes[ATTR_ENTITIES] == [
+        SOURCE_ENTITY_ID
+    ]
+
+    entity_registry.async_update_entity(new_entity_id, labels={test_label.label_id})
+    hass.states.async_set(SOURCE_ENTITY_ID, "off")
+    await hass.async_block_till_done()
+    assert hass.states.get(new_entity_id).state == "off"
+    assert hass.states.get(new_entity_id).attributes[ATTR_ENTITIES] == []
+
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    on_remove.assert_called_once()
+    assert hass.states.get(new_entity_id).state == "unavailable"
 
 
 @pytest.mark.parametrize(
@@ -206,6 +242,42 @@ async def test_source_state_removed(
     hass.states.async_remove(SOURCE_ENTITY_ID)
     await hass.async_block_till_done()
     assert hass.states.get(ENTITY_ID).state == "off"
+
+
+async def test_source_entity_id_change(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+    test_label: lr.LabelEntry,
+) -> None:
+    """Test that Label State follows a running source through successive renames."""
+    assert await async_setup_component(
+        hass, "input_boolean", {"input_boolean": {"labelled_source": {"initial": True}}}
+    )
+    source_id = "input_boolean.labelled_source"
+    entity_registry.async_update_entity(source_id, labels={test_label.label_id})
+    await setup_integration(hass, mock_config_entry)
+    assert hass.states.get(ENTITY_ID).attributes[ATTR_ENTITIES] == [source_id]
+
+    for new_source_id in ("input_boolean.renamed_source", source_id):
+        entity_registry.async_update_entity(source_id, new_entity_id=new_source_id)
+        await hass.async_block_till_done()
+        assert hass.states.get(source_id) is None
+        assert hass.states.get(ENTITY_ID).attributes[ATTR_ENTITIES] == [new_source_id]
+        source_id = new_source_id
+
+    await hass.services.async_call(
+        "input_boolean", "turn_off", {"entity_id": source_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY_ID).state == "off"
+
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    await hass.services.async_call(
+        "input_boolean", "turn_on", {"entity_id": source_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(ENTITY_ID).state == "unavailable"
 
 
 async def test_label_membership(

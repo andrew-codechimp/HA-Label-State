@@ -10,7 +10,13 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
@@ -40,11 +46,6 @@ from .const import (
 )
 
 
-async def config_entry_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Update listener, called when the config entry options are changed."""
-    await hass.config_entries.async_reload(entry.entry_id)
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     config_entry: ConfigEntry,
@@ -60,10 +61,6 @@ async def async_setup_entry(
     state_lower_limit: float | None = config_entry.options.get(CONF_STATE_LOWER_LIMIT)
     state_upper_limit: float | None = config_entry.options.get(CONF_STATE_UPPER_LIMIT)
     unique_id = config_entry.entry_id
-
-    config_entry.async_on_unload(
-        config_entry.add_update_listener(config_entry_update_listener)
-    )
 
     async_add_entities(
         [
@@ -121,7 +118,6 @@ class LabelStateBinarySensor(BinarySensorEntity):
     _attr_icon = "mdi:label"
     _attr_should_poll = False
 
-    _state_dict: dict[str, str] = {}
     _label_name: str = ""
 
     def __init__(
@@ -146,6 +142,8 @@ class LabelStateBinarySensor(BinarySensorEntity):
         self._state_upper_limit = state_upper_limit
         self._attr_name = name
 
+        self._state_dict: dict[str, str] = {}
+        self._source_listeners: dict[str, CALLBACK_TYPE] = {}
         self._unit_of_measurement_mismatch = False
 
         self._attr_is_on = False
@@ -168,45 +166,10 @@ class LabelStateBinarySensor(BinarySensorEntity):
         if label_entry is not None:
             self._label_name = label_entry.name
 
-        ent_reg = er.async_get(self.hass)
-        entries = er.async_entries_for_label(ent_reg, self._label_id)
-
-        for entity_entry in entries:
-            if entity_entry.entity_id == self.entity_id:
-                LOGGER.debug(
-                    "We don't watch ourself %s",
-                    entity_entry.entity_id,
-                )
-                continue
-            for label in entity_entry.labels:
-                if label == self._label_id:
-                    LOGGER.debug(
-                        "Found label %s in entity %s",
-                        self._label_id,
-                        entity_entry.entity_id,
-                    )
-
-                    # Replay current state of the labelled entitiy
-                    state = self.hass.states.get(entity_entry.entity_id)
-                    state_event: Event[EventStateChangedData] = Event(
-                        "",
-                        {
-                            "entity_id": entity_entry.entity_id,
-                            "new_state": state,
-                            "old_state": None,
-                        },
-                    )
-
-                    if entity_entry and self._label_id in entity_entry.labels:
-                        self._async_state_listener(state_event, update_state=False)
-
-                    self.async_on_remove(
-                        async_track_state_change_event(
-                            self.hass,
-                            entity_entry.entity_id,
-                            self._async_state_listener,
-                        )
-                    )
+        entity_registry = er.async_get(self.hass)
+        self.async_on_remove(self._async_clear_sources)
+        for entry in er.async_entries_for_label(entity_registry, self._label_id):
+            self._async_track_source(entry)
 
         self.async_on_remove(
             self.hass.bus.async_listen(
@@ -224,6 +187,45 @@ class LabelStateBinarySensor(BinarySensorEntity):
 
         self._calc_state()
         self.async_write_ha_state()
+
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Opt in to in-place entity ID changes."""
+        super().async_entity_id_changed(old_entity_id)
+
+    @callback
+    def _async_track_source(self, entry: er.RegistryEntry) -> None:
+        """Subscribe to a source and cache its current state."""
+        entity_id = entry.entity_id
+        if (
+            entity_id in self._source_listeners
+            or entity_id == self.entity_id
+            or (self.registry_entry is not None and entry.id == self.registry_entry.id)
+        ):
+            return
+
+        self._source_listeners[entity_id] = async_track_state_change_event(
+            self.hass, entity_id, self._async_state_listener
+        )
+        state = self.hass.states.get(entity_id)
+        self._state_dict[entity_id] = (
+            state.state if state is not None else STATE_UNKNOWN
+        )
+
+    @callback
+    def _async_untrack_source(self, entity_id: str) -> None:
+        """Remove a source subscription and its cached state."""
+        if unsubscribe := self._source_listeners.pop(entity_id, None):
+            unsubscribe()
+        self._state_dict.pop(entity_id, None)
+
+    @callback
+    def _async_clear_sources(self) -> None:
+        """Remove all source subscriptions when the helper is unloaded."""
+        for unsubscribe in self._source_listeners.values():
+            unsubscribe()
+        self._source_listeners.clear()
+        self._state_dict.clear()
 
     @callback
     def _async_label_registry_modified(
@@ -255,39 +257,31 @@ class LabelStateBinarySensor(BinarySensorEntity):
     ) -> None:
         """Handle entity registry update."""
         data = event.data
-        if data["action"] == "update" and data["changes"].get("labels") is not None:
-            # Get the entity, check it's current labels
-            entity_registry = er.async_get(self.hass)
-            entity_entry = entity_registry.async_get(data["entity_id"])
+        entity_id = data["entity_id"]
+        if data["action"] == "remove":
+            if entity_id not in self._source_listeners:
+                return
+            self._async_untrack_source(entity_id)
+        elif data["action"] == "update":
+            old_entity_id = data.get("old_entity_id")
+            if old_entity_id is None and "labels" not in data["changes"]:
+                return
+            if old_entity_id is not None:
+                self._async_untrack_source(old_entity_id)
 
-            if entity_entry and self._label_id in entity_entry.labels:
-                if entity_entry.entity_id == self.entity_id:
-                    LOGGER.debug(
-                        "We don't watch ourself %s",
-                        entity_entry.entity_id,
-                    )
-                else:
-                    # The entity has a label, ensure we listen to it
-                    self.async_on_remove(
-                        async_track_state_change_event(
-                            self.hass,
-                            entity_entry.entity_id,
-                            self._async_state_listener,
-                        )
-                    )
-                    LOGGER.debug(
-                        "Found label %s in entity %s",
-                        self._label_id,
-                        entity_entry.entity_id,
-                    )
+            entry = er.async_get(self.hass).async_get(entity_id)
+            if entry is not None and self._label_id in entry.labels:
+                self._async_track_source(entry)
+            else:
+                self._async_untrack_source(entity_id)
+        else:
+            return
 
-            self._calc_state()
-            self.async_write_ha_state()
+        self._calc_state()
+        self.async_write_ha_state()
 
     @callback
-    def _async_state_listener(
-        self, event: Event[EventStateChangedData], update_state: bool = True
-    ) -> None:
+    def _async_state_listener(self, event: Event[EventStateChangedData]) -> None:
         """Handle the sensor state changes."""
         entity_id = event.data["entity_id"]
         new_state = event.data["new_state"]
@@ -300,9 +294,7 @@ class LabelStateBinarySensor(BinarySensorEntity):
         )
 
         self._calc_state()
-
-        if update_state:
-            self.async_write_ha_state()
+        self.async_write_ha_state()
 
     @callback
     def _calc_state(self) -> None:
