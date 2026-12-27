@@ -26,7 +26,7 @@ _Please ⭐ this repo on [GitHub][repository] if you find it useful_
 _If you want to show your support please_
 
 <a href="https://www.buymeacoffee.com/codechimp">
-  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" width="273">
+  <img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="50">
 </a>
 
 ![Helper State](https://raw.githubusercontent.com/andrew-codechimp/ha-label-state/main/images/label_state.png "Helper Label State")
